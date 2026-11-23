@@ -1,0 +1,73 @@
+# construit l'image docker, calcule les réponses et les pousse dans le dépôt
+name: answers
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: construire l'image
+        run: docker build -t rep-tp .
+
+      - name: calculer les réponses
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/out rep-tp
+
+      - name: pousser les réponses
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add answer_*.txt
+          # rien à commit si les réponses n'ont pas changé
+          git diff --cached --quiet || git commit -m "réponses calculées par github actions"
+          git push
+
+  # bonus : recalcule les réponses avec nix et vérifie qu'elles sont identiques à celles de docker
+  nix:
+    needs: docker
+    runs-on: ubuntu-24.04
+    steps:
+      # la branche à jour, avec les réponses que docker vient de pousser
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: calculer les réponses avec nix
+        run: nix-shell --run ./run.sh
+
+      # answer_associativity_llm.txt n'est pas comparé : le programme go n'a pas de graine fixe
+      - name: comparer avec les réponses de docker
+        run: git diff --exit-code answer_associativity.txt answer_banking.txt answer_banking_llm.txt
+
+  # bonus partie 7 : pdf de reproduction et de réplication de l'exposé de sylvie boldo
+  boldo:
+    needs: docker
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+
+      - name: construire l'image
+        run: docker build -f boldo/Dockerfile -t rep-boldo .
+
+      - name: produire les pdf
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/out rep-boldo
+
+      - name: pousser les pdf
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add answer_boldo.pdf answer_repl_boldo.pdf
+          # rien à commit si les pdf n'ont pas changé
+          git diff --cached --quiet || git commit -m "pdf boldo produits par github actions"
+          git push

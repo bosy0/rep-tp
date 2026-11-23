@@ -1,0 +1,5 @@
+.git
+**/build
+**/__pycache__
+answer_*.txt
+answer_*.pdf

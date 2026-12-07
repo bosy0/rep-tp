@@ -1,0 +1,10 @@
+== python
+double: -4.3968039301820685e+48
+float: -inf
+decimal: 1.9992165836667903e-2
+== c
+double: -4.3968039301820685e+48
+float: -inf
+== rust
+double: -4.3968039301820685e+48
+float: -inf

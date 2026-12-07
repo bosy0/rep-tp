@@ -1,4 +1,4 @@
-# à quelle fréquence (x+y)+z == x+(y+z) ? x, y, z uniformes dans [0, 1)
+# à quelle fréquence x*(y+z) == x*y + x*z ? x, y, z uniformes dans [0, 1)
 # mêmes tirages que les versions c et rust
 
 import numpy as np
@@ -26,7 +26,7 @@ def main():
 
     for name, v in (("double", d), ("float", f)):
         x, y, z = v[:, 0], v[:, 1], v[:, 2]
-        ok = int(np.count_nonzero((x + y) + z == x + (y + z)))
+        ok = int(np.count_nonzero(x * (y + z) == x * y + x * z))
         print(f"{name}: {100.0 * ok / N:.4f} % ({ok} / {N})")
 
 

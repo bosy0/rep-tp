@@ -20,6 +20,16 @@ jobs:
       - name: calculer les réponses
         run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/out rep-tp
 
+      # branche distributivite : la réponse doit être différente de celle de main
+      - name: comparer avec main
+        run: |
+          git fetch -q origin main
+          git show origin/main:answer_associativity.txt > /tmp/main.txt
+          if diff /tmp/main.txt answer_associativity.txt; then
+            echo "même réponse que main"
+            exit 1
+          fi
+
       - name: pousser les réponses
         run: |
           git config user.name "github-actions[bot]"

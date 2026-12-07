@@ -1,4 +1,4 @@
-// à quelle fréquence (x+y)+z == x+(y+z) ? x, y, z uniformes dans [0, 1)
+// à quelle fréquence x*(y+z) == x*y + x*z ? x, y, z uniformes dans [0, 1)
 // mêmes tirages que les versions python et rust
 
 #include <stdint.h>
@@ -29,13 +29,13 @@ int main(void) {
         double x = (a >> 11) * 0x1p-53;
         double y = (b >> 11) * 0x1p-53;
         double z = (c >> 11) * 0x1p-53;
-        if ((x + y) + z == x + (y + z)) ok_double++;
+        if (x * (y + z) == x * y + x * z) ok_double++;
 
         // pareil en float avec 24 bits, sur les mêmes tirages
         float xf = (a >> 40) * 0x1p-24f;
         float yf = (b >> 40) * 0x1p-24f;
         float zf = (c >> 40) * 0x1p-24f;
-        if ((xf + yf) + zf == xf + (yf + zf)) ok_float++;
+        if (xf * (yf + zf) == xf * yf + xf * zf) ok_float++;
     }
 
     printf("double: %.4f %% (%ld / %d)\n", 100.0 * ok_double / N, ok_double, N);

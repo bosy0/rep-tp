@@ -150,6 +150,17 @@ Banquier : la vraie réponse est environ 0,02 euro (référence en décimal, la 
 - la machine de dev, Docker et Nix donnent des fichiers de réponses identiques, malgré des versions un peu différentes (tableau plus haut) ;
 - le résultat du banquier en double est le même que celui des autres groupes en Python, C et Java (feuille partagée).
 
+## Branche `distributivite` (TP3, partie 2)
+
+Sur cette branche, les programmes `associativity` de Python, C et Rust vérifient la distributivité `x * (y + z) == x * y + x * z` au lieu de l'associativité. Tout le reste est identique : mêmes tirages, même graine, mêmes fichiers de sortie.
+
+| propriété | double | float |
+|---|---|---|
+| associativité, branche `main` | 82,8655 % | 82,7984 % |
+| distributivité, cette branche | 68,9881 % | 68,8722 % |
+
+Les trois langages donnent encore exactement les mêmes nombres. Dans le workflow, l'étape « comparer avec main » échoue si `answer_associativity.txt` est le même que sur `main` : la tâche docker verte montre que la réponse change.
+
 ## Partie 4 : programmes écrits par un LLM
 
 `go/associativity.go` et `go/banking.go` ont été écrits par DeepSeek à partir de la question brute, sans les choix du TP1, et sont utilisés tels quels. Les prompts, les réponses complètes et l'analyse sont dans `LLM_associativity.md` et `LLM_banking.md`.

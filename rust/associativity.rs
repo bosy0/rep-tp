@@ -1,4 +1,4 @@
-// à quelle fréquence (x+y)+z == x+(y+z) ? x, y, z uniformes dans [0, 1)
+// à quelle fréquence x*(y+z) == x*y + x*z ? x, y, z uniformes dans [0, 1)
 // mêmes tirages que les versions python et c
 
 const N: u64 = 1_000_000;
@@ -27,12 +27,12 @@ fn main() {
         let c = splitmix64(&mut state);
 
         let (x, y, z) = ((a >> 11) as f64 * D, (b >> 11) as f64 * D, (c >> 11) as f64 * D);
-        if (x + y) + z == x + (y + z) {
+        if x * (y + z) == x * y + x * z {
             ok_double += 1;
         }
 
         let (x, y, z) = ((a >> 40) as f32 * F, (b >> 40) as f32 * F, (c >> 40) as f32 * F);
-        if (x + y) + z == x + (y + z) {
+        if x * (y + z) == x * y + x * z {
             ok_float += 1;
         }
     }

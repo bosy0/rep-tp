@@ -84,6 +84,16 @@ scale,3,4,78.1535,aarch64,3.14.10
 scale,10,4,77.3439,aarch64,3.14.10
 scale,1000,4,74.5552,aarch64,3.14.10
 scale,1024,4,82.8257,aarch64,3.14.10
+interval_float,deux arrondis,35700,92.1944,aarch64,3.14.10
+interval_float,un arrondi (fma),35700,67.4378,aarch64,3.14.10
+interval_float,deux arrondis,1,92.1704,aarch64,3.14.10
+interval_float,un arrondi (fma),1,67.4575,aarch64,3.14.10
+interval_float,deux arrondis,2,92.1989,aarch64,3.14.10
+interval_float,un arrondi (fma),2,67.4406,aarch64,3.14.10
+interval_float,deux arrondis,3,92.1762,aarch64,3.14.10
+interval_float,un arrondi (fma),3,67.4332,aarch64,3.14.10
+interval_float,deux arrondis,4,92.1951,aarch64,3.14.10
+interval_float,un arrondi (fma),4,67.4244,aarch64,3.14.10
 contraction_distrib,nocontract,35700,68.9881,aarch64,3.14.10
 contraction_distrib,O2,35700,76.4702,aarch64,3.14.10
 contraction_distrib,nocontract,1,68.9224,aarch64,3.14.10

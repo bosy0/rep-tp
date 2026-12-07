@@ -1,0 +1,104 @@
+package main
+
+// go/associativity.go (deepseek) en template : la boucle et les noms viennent de son
+// programme, avec en plus la ligne de commande et les trous jinja
+// par défaut, mêmes choix que deepseek : 10 000 000 essais, [0, 1000), rand sans graine fixe
+
+import (
+    "encoding/json"
+    "flag"
+{% if comparison != "exact" %}
+    "math"
+{% endif %}
+    "math/rand"
+    "os"
+    "strconv"
+    "time"
+)
+
+type T = {{ "float64" if type == "double" else "float32" }}
+
+var state uint64
+
+func splitmix64() uint64 {
+    state += 0x9E3779B97F4A7C15
+    z := state
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+    return z ^ (z >> 31)
+}
+
+func main() {
+    repetitions := flag.Int("repetitions", 10_000_000, "")
+    seedArg := flag.String("seed", "clock", "")
+    generator := flag.String("generator", "native", "")
+    interval := flag.String("interval", "thousand", "")
+    flag.Parse()
+
+    var seed uint64
+    if *seedArg == "clock" {
+        seed = uint64(time.Now().UnixNano())
+    } else {
+        seed, _ = strconv.ParseUint(*seedArg, 10, 64)
+    }
+    state = seed
+    r := rand.New(rand.NewSource(int64(seed)))
+
+    next := func() T {
+        if *generator == "native" {
+{% if type == "double" %}
+            return r.Float64()
+{% else %}
+            return r.Float32()
+{% endif %}
+        }
+{% if type == "double" %}
+        return T(splitmix64()>>11) * 0x1p-53
+{% else %}
+        return T(splitmix64()>>40) * 0x1p-24
+{% endif %}
+    }
+
+    a, b := T(0), T(1)
+    switch *interval {
+    case "thousand":
+        b = 1000
+    case "big":
+        a, b = -1e10, 1e10
+    case "symmetric":
+        a, b = -1, 1
+    }
+
+    essais := *repetitions
+    associatif := 0
+
+    for i := 0; i < essais; i++ {
+        x := a + (b-a)*next()
+        y := a + (b-a)*next()
+        z := a + (b-a)*next()
+{% if property == "inverse" %}
+        _, _ = y, z // tirés quand même pour garder la même suite
+{% endif %}
+
+        gauche := {{ lhs }}
+        var droite T = {{ rhs }}
+
+{% if comparison == "exact" %}
+        if gauche == droite {
+{% else %}
+        // comme math.isclose de python, calculé en double
+        l, d := float64(gauche), float64(droite)
+        if math.Abs(l-d) <= 1e-9*math.Max(math.Abs(l), math.Abs(d)) {
+{% endif %}
+            associatif++
+        }
+    }
+
+    pourcentage := float64(associatif) / float64(essais) * 100
+    json.NewEncoder(os.Stdout).Encode(map[string]any{
+        "program": "llm_go", "property": "{{ property }}", "type": "{{ type }}",
+        "comparison": "{{ comparison }}", "repetitions": essais, "seed": seed,
+        "generator": *generator, "interval": *interval,
+        "holds": associatif, "percentage": pourcentage,
+    })
+}

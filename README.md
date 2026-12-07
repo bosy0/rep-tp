@@ -1,6 +1,6 @@
-# REP : associativité et banquier
+# REP : associativité, banquier et variabilité
 
-Deux petits problèmes de calcul flottant, écrits en Python, C et Rust : à quelle fréquence `(x+y)+z == x+(y+z)`, et combien d'argent le banquier rend au bout de 50 ans. Le dépôt calcule les réponses de la même façon sur une machine, dans Docker, avec Nix et dans GitHub Actions.
+Deux petits problèmes de calcul flottant, écrits en Python, C et Rust : à quelle fréquence `(x+y)+z == x+(y+z)`, et combien d'argent le banquier rend au bout de 50 ans. Le TP3 fait varier tout ce qui peut changer la réponse à la première question (section « TP3 : variabilité »). Le dépôt calcule les réponses de la même façon sur une machine, dans Docker, avec Nix et dans GitHub Actions.
 
 Nathan Bosy
 
@@ -75,7 +75,8 @@ boldo/               partie 7 (bonus) : exposé de Sylvie Boldo
 build.sh, run.sh     compilation, puis lancement de tout
 Dockerfile           image qui calcule les réponses
 shell.nix            environnement Nix, nixpkgs épinglé dans nixpkgs-pin.nix
-LLM_*.md             prompts, réponses de DeepSeek et vérifications (partie 4)
+LLM_*.md             prompts, réponses de DeepSeek et vérifications (partie 4, et partie 1 du TP3)
+tp3/, fm/, configs/, results/, tp3.ipynb   TP3, détaillé plus bas
 ```
 
 ## GitHub Actions
@@ -178,8 +179,80 @@ Cohérent avec l'exposé ? Oui pour le banquier et pour la diapo 50, dont on ret
 
 Les deux PDF sont identiques au bit près d'un lancement à l'autre : pas de date dans le PDF, et les versions Python sont figées dans `boldo/requirements.txt`. Seule la ligne « Environnement » change d'une machine à l'autre.
 
+## TP3 : variabilité
+
+La question reste « à quelle fréquence `(x+y)+z == x+(y+z)` ? », mais on fait varier tout ce qui peut changer la réponse : programme, propriété testée, type, comparaison, intervalle, générateur, graine, nombre de répétitions, options de gcc, architecture et version de Python. L'analyse et les réponses aux questions sont dans `tp3.ipynb`.
+
+### Organisation
+
+```
+python/associativity_llm.py   troisième programme, écrit par DeepSeek en Python (partie 1)
+LLM_associativity_python.md   son prompt, sa réponse complète et les vérifications
+tp3/programs/        templates Jinja2 des 4 programmes : mine.py et mine.c (TP1), llm.go et llm.py (DeepSeek)
+tp3/derive.py        remplit un template, compile si besoin, renvoie la commande à lancer
+tp3/repetitions.py   exercice 3.1 : plusieurs nombres de répétitions dans une exécution
+tp3/cli.py           exercice 3.2 : les 4 programmes avec les mêmes arguments
+tp3/generate.py      exercice 3.3 : chaque propriété et chaque type dans les 4 programmes
+tp3/sample.py        script d'échantillonnage du cours, copié tel quel
+tp3/run.py           lance les échantillons, une ligne de CSV par lancement
+tp3/causal.py        expériences qui ne changent qu'un facteur (partie 8)
+tp3/Dockerfile       environnement d'exécution, version de Python choisie au build
+fm/experiment.uvl    modèle de variabilité
+configs/             les 4 programmes de départ (*.csvconf) et les deux échantillons
+results/             CSV produits par GitHub Actions, un dossier par environnement
+tp3.ipynb            analyse, lit les CSV et n'en produit pas
+```
+
+La propriété (partie 2) est aussi sur la branche `distributivite`, où les programmes du TP1 testent `x * (y + z) == x * y + x * z` : 68,9881 % en double au lieu de 82,8655 %.
+
+### Lancer
+
+Il faut Python 3.12 ou 3.14, gcc (testé avec 14.2 dans l'image Docker et 16.2 sur la machine de dev) et Go 1.26.
+
+```bash
+pip install -r tp3/requirements.txt flamapy==2.6.0
+python tp3/cli.py
+python tp3/sample.py fm/experiment.uvl --size 60 --seed 1 --include configs/*.csvconf -o configs/sample.csv
+python tp3/sample.py fm/experiment.uvl --pairwise -o configs/pairwise.csv
+python tp3/run.py configs/sample.csv configs/pairwise.csv --runs 5 -o /tmp/tp3/results.csv
+python tp3/causal.py -o /tmp/tp3/causal.csv
+```
+
+Les variantes dérivées sont écrites dans `/tmp/tp3-build/`. Une variante déjà compilée n'est pas refaite : après une modification d'un template, supprimer ce dossier.
+
+Avec Docker, dans l'environnement de la CI :
+
+```bash
+docker build -f tp3/Dockerfile -t rep-tp3 .
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work rep-tp3 python tp3/cli.py
+```
+
+Avec Podman : `podman build -f tp3/Dockerfile -t rep-tp3 .` puis `podman run --rm --userns=keep-id -v "$PWD":/work:Z rep-tp3 python tp3/cli.py`. Pour Python 3.12, ajouter au build `--build-arg PYTHON_IMAGE=` suivi de l'image donnée dans `.github/workflows/tp3.yml`.
+
+Pour le notebook : `pip install jupyterlab pandas matplotlib scikit-learn`, puis `jupyter lab tp3.ipynb` depuis la racine du dépôt.
+
+### GitHub Actions
+
+`.github/workflows/tp3.yml` tourne à chaque push sur `main` qui touche `tp3/`, `fm/` ou `configs/*.csvconf`, ou à la main (onglet Actions) :
+
+1. `sample` régénère les deux échantillons ;
+2. `run` est une matrice de 4 tâches, `ubuntu-24.04` et `ubuntu-24.04-arm`, Python 3.12 et 3.14 : chaque tâche construit l'image avec sa version de Python, lance chaque configuration 5 fois, puis `causal.py` ;
+3. `commit` pousse les échantillons et `results/` dans le dépôt (commit de `github-actions[bot]`).
+
+### Choix
+
+- Chaque ligne du CSV contient les facteurs, le numéro du lancement, la graine vraiment utilisée (y compris quand elle vient de l'horloge), la réponse, la commande pour relancer la variante, et l'environnement : architecture, système, versions de Python, numpy, gcc et Go, image du runner, commit.
+- `Arch` et `PythonVersion` sont dans le modèle, mais `run.py` ne les prend pas dans l'échantillon : chaque configuration tourne dans les 4 environnements, sauf X87 et FMA sur arm. On compare ainsi x86 et arm sur la même configuration.
+- Les templates de DeepSeek gardent sa boucle et ses noms de variables. Sans argument, ils refont ses choix (intervalle, nombre d'essais, pas de graine) et redonnent ses réponses.
+- La tolérance est celle de `math.isclose` par défaut (tolérance relative 1e-9), calculée en double dans les 4 programmes.
+- En C, la comparaison exacte est écrite directement dans le `if`, sans variable intermédiaire, pour que le calcul x87 garde ses 80 bits jusqu'à la comparaison.
+- Au TP2, l'écart de DeepSeek en Go était attribué à l'intervalle [0, 1000). C'est incomplet : `rand.Float64` donne déjà 74,5 % sur [0, 1), parce qu'il garde tous les bits près de 0 là où nos tirages sont des multiples de 2^-53 (expérience `granularity` de `causal.py`).
+
 ## Limites
 
 - `answer_associativity_llm.txt` change à chaque lancement, puisque le programme de DeepSeek n'a pas de graine : il n'est pas comparé entre Docker et Nix.
 - La reproduction de l'orientation (diapo 17) est seulement partielle : aucun réglage essayé ne donne exactement l'image de l'exposé.
 - `boldo/` suppose un processeur x86-64 : les options x87 et `-mfma` n'existent pas sur ARM.
+- TP3 : gcc vient des paquets Debian de l'image Python et n'est pas épinglé ; sa version est écrite dans chaque ligne du CSV.
+- TP3 : un seul type de runner par architecture, et que du Linux.
+- TP3 : le tirage uniforme de `sample.py` donne surtout du C (65 % des configurations valides), l'échantillon pairwise compense en partie.

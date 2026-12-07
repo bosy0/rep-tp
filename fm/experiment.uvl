@@ -1,0 +1,67 @@
+features
+    Experiment
+        mandatory
+            Program // le programme de départ, rempli par jinja (tp3/programs/)
+                alternative
+                    MinePython
+                    MineC
+                        mandatory
+                            CFlags // options de gcc, seulement pour le c
+                                alternative
+                                    O2
+                                    O0
+                                    FastMath
+                                    NoContract
+                                    X87
+                                    FMA
+                    LlmGo
+                    LlmPython
+            Property // trous du template
+                alternative
+                    AssocAdd
+                    AssocMul
+                    Distrib
+                    Inverse
+            Precision
+                alternative
+                    Double
+                    Float
+            Comparison
+                alternative
+                    Exact
+                    Tolerance
+            Interval // ligne de commande
+                alternative
+                    Unit
+                    Thousand
+                    Big
+                    Symmetric
+            Generator
+                alternative
+                    SplitMix64
+                    Native
+            Seed
+                alternative
+                    FixedSeed
+                    ClockSeed
+            Repetitions
+                alternative
+                    R100
+                    R10k
+                    R1M
+                    R10M
+            Environment // matrice de github actions
+                mandatory
+                    Arch
+                        alternative
+                            X86_64
+                            Aarch64
+                    PythonVersion
+                        alternative
+                            Py312
+                            Py314
+
+constraints
+    X87 => X86_64 // -mfpmath=387 n'existe que sur x86
+    FMA => X86_64 // -mfma est une option x86 (sur arm gcc fusionne déjà par défaut)
+    LlmPython => !R10M // boucle en python pur, 10 millions d'essais c'est trop long en float

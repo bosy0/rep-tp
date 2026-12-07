@@ -1,0 +1,80 @@
+// c/associativity.c du tp1 en template : propriété, type et comparaison sont fixés
+// par jinja, le reste se règle en ligne de commande (--repetitions=..., etc.)
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+typedef {{ type }} T;
+
+static uint64_t state;
+
+static uint64_t splitmix64(void) {
+    uint64_t z = (state += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+
+static T draw(int native) {
+    // rand() de la glibc ne donne que 31 bits
+    if (native) return rand() / (RAND_MAX + 1.0);
+{% if type == "double" %}
+    return (splitmix64() >> 11) * 0x1p-53;
+{% else %}
+    return (splitmix64() >> 40) * 0x1p-24f;
+{% endif %}
+}
+
+int main(int argc, char **argv) {
+    long repetitions = 1000000;
+    char seed_arg[32] = "35700", generator[16] = "splitmix64", interval[16] = "unit";
+    for (int i = 1; i < argc; i++) {
+        sscanf(argv[i], "--repetitions=%ld", &repetitions);
+        sscanf(argv[i], "--seed=%31s", seed_arg);
+        sscanf(argv[i], "--generator=%15s", generator);
+        sscanf(argv[i], "--interval=%15s", interval);
+    }
+
+    uint64_t seed;
+    if (strcmp(seed_arg, "clock") == 0) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        seed = (uint64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+    } else {
+        seed = strtoull(seed_arg, NULL, 10);
+    }
+    state = seed;
+    srand(seed);  // tronqué à 32 bits, mais c'est le srand classique
+    int native = strcmp(generator, "native") == 0;
+
+    T a = 0, b = 1;
+    if (strcmp(interval, "thousand") == 0) b = 1000;
+    if (strcmp(interval, "big") == 0) a = -1e10, b = 1e10;
+    if (strcmp(interval, "symmetric") == 0) a = -1, b = 1;
+
+    long holds = 0;
+    for (long i = 0; i < repetitions; i++) {
+        T x = a + (b - a) * draw(native);
+        T y = a + (b - a) * draw(native);
+        T z = a + (b - a) * draw(native);
+{% if comparison == "exact" %}
+        // pas de fonction ni de variable intermédiaire : en x87 le calcul garde ses 80 bits
+        if (({{ lhs }}) == ({{ rhs }})) holds++;
+{% else %}
+        // comme math.isclose de python, calculé en double
+        T l = {{ lhs }}, r = {{ rhs }};
+        if (fabs((double)l - (double)r) <= 1e-9 * fmax(fabs((double)l), fabs((double)r))) holds++;
+{% endif %}
+    }
+
+    printf("{\"program\": \"mine_c\", \"property\": \"{{ property }}\", \"type\": \"{{ type }}\", "
+           "\"comparison\": \"{{ comparison }}\", \"repetitions\": %ld, \"seed\": %llu, "
+           "\"generator\": \"%s\", \"interval\": \"%s\", \"holds\": %ld, \"percentage\": %.17g}\n",
+           repetitions, (unsigned long long)seed, generator, interval, holds,
+           100.0 * holds / repetitions);
+    return 0;
+}

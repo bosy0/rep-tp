@@ -1,0 +1,106 @@
+# tp3 : échantillonne les configurations, lance les variantes dans chaque environnement
+# de la matrice et pousse les échantillons et les csv de résultats dans le dépôt
+name: tp3
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tp3/**"
+      - "fm/**"
+      - "configs/*.csvconf"
+      - ".github/workflows/tp3.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: installer flamapy
+        run: pip install flamapy==2.6.0
+
+      - name: échantillonner
+        run: |
+          python tp3/sample.py fm/experiment.uvl --size 60 --seed 1 --include configs/*.csvconf -o configs/sample.csv
+          python tp3/sample.py fm/experiment.uvl --pairwise -o configs/pairwise.csv
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: configs
+          path: configs/*.csv
+
+  run:
+    needs: sample
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        python: ["3.12", "3.14"]
+        include:
+          - python: "3.12"
+            image: docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          - python: "3.14"
+            image: docker.io/library/python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: configs
+          path: configs
+
+      - name: construire l'image
+        run: docker build -f tp3/Dockerfile --build-arg PYTHON_IMAGE=${{ matrix.image }} -t rep-tp3 .
+
+      # toutes les configurations des deux échantillons, sauf X87 et FMA sur arm
+      - name: lancer les variantes
+        run: |
+          dir=results/$(uname -m)-py${{ matrix.python }}
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work -e GITHUB_SHA -e ImageOS -e ImageVersion rep-tp3 \
+            sh -c "python tp3/run.py configs/sample.csv configs/pairwise.csv --runs 5 -o $dir/results.csv && python tp3/causal.py -o $dir/causal.csv"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ matrix.runner }}-${{ matrix.python }}
+          path: results/
+
+  commit:
+    needs: run
+    runs-on: ubuntu-24.04
+    steps:
+      # la branche à jour, pas le commit lancé : sinon une relance entre en conflit avec les résultats déjà poussés
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: configs
+          path: configs
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          merge-multiple: true
+          path: results
+
+      - name: pousser les résultats
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add configs/sample.csv configs/pairwise.csv results/
+          git diff --cached --quiet && exit 0
+          git commit -m "résultats tp3 calculés par github actions"
+          # le workflow answers pousse peut-être en même temps
+          git pull --rebase
+          git push

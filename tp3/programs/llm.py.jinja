@@ -1,0 +1,82 @@
+# python/associativity_llm.py (deepseek) en template : la boucle et les noms viennent de
+# son programme, avec en plus la ligne de commande et les trous jinja
+# par défaut, mêmes choix que deepseek : 1 000 000 essais, [-1e10, 1e10), random sans graine fixe
+
+import argparse
+import json
+import math
+import random
+import time
+{% if type == "float" %}
+
+import numpy as np
+
+T = np.float32
+{% else %}
+
+T = float
+{% endif %}
+
+INTERVALS = {"unit": (0, 1), "thousand": (0, 1000), "big": (-1e10, 1e10), "symmetric": (-1, 1)}
+MASK = 2**64 - 1
+
+
+class SplitMix64:
+    def __init__(self, seed):
+        self.state = seed
+
+    def random(self):
+        self.state = (self.state + 0x9E3779B97F4A7C15) & MASK
+        z = self.state
+        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK
+        z ^= z >> 31
+{% if type == "double" %}
+        return (z >> 11) * 2.0**-53
+{% else %}
+        return (z >> 40) * 2.0**-24
+{% endif %}
+
+
+def test_associativite(rng, a, b, n_tests):
+    egalites = 0
+    a, b = T(a), T(b)
+
+    for _ in range(n_tests):
+        x = a + (b - a) * T(rng.random())
+        y = a + (b - a) * T(rng.random())
+        z = a + (b - a) * T(rng.random())
+
+        gauche = {{ lhs }}
+        droite = {{ rhs }}
+
+{% if comparison == "exact" %}
+        if gauche == droite:
+{% else %}
+        if math.isclose(gauche, droite):
+{% endif %}
+            egalites += 1
+
+    return egalites
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repetitions", type=int, default=1_000_000)
+    parser.add_argument("--seed", default="clock")
+    parser.add_argument("--generator", default="native", choices=["splitmix64", "native"])
+    parser.add_argument("--interval", default="big", choices=list(INTERVALS))
+    args = parser.parse_args()
+
+    seed = time.time_ns() if args.seed == "clock" else int(args.seed)
+    rng = random.Random(seed) if args.generator == "native" else SplitMix64(seed)
+    a, b = INTERVALS[args.interval]
+    egalites = test_associativite(rng, a, b, args.repetitions)
+
+    pourcentage = 100 * egalites / args.repetitions
+    print(json.dumps({
+        "program": "llm_python", "property": "{{ property }}", "type": "{{ type }}",
+        "comparison": "{{ comparison }}", "repetitions": args.repetitions, "seed": seed,
+        "generator": args.generator, "interval": args.interval,
+        "holds": egalites, "percentage": pourcentage,
+    }))

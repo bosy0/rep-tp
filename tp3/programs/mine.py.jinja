@@ -1,0 +1,70 @@
+# python/associativity.py du tp1 en template : propriété, type et comparaison sont fixés
+# par jinja, le reste se règle en ligne de commande
+
+import argparse
+import json
+import time
+
+import numpy as np
+
+T = np.{{ "float64" if type == "double" else "float32" }}
+
+INTERVALS = {"unit": (0, 1), "thousand": (0, 1000), "big": (-1e10, 1e10), "symmetric": (-1, 1)}
+
+
+def splitmix64(seed, count):
+    k = np.arange(1, count + 1, dtype=np.uint64)
+    z = np.uint64(seed) + k * np.uint64(0x9E3779B97F4A7C15)
+    z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+    z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    return z ^ (z >> np.uint64(31))
+
+
+def draws(generator, seed, n):
+    if generator == "native":
+        return np.random.default_rng(seed).random((n, 3), dtype=T)
+    u = splitmix64(seed, 3 * n).reshape(n, 3)
+{% if type == "double" %}
+    return (u >> np.uint64(11)).astype(T) * T(2.0**-53)
+{% else %}
+    return (u >> np.uint64(40)).astype(T) * T(2.0**-24)
+{% endif %}
+
+
+def same(l, r):
+{% if comparison == "exact" %}
+    return l == r
+{% else %}
+    # comme math.isclose, calculé en double
+    l, r = np.asarray(l, dtype=np.float64), np.asarray(r, dtype=np.float64)
+    return np.abs(l - r) <= 1e-9 * np.maximum(np.abs(l), np.abs(r))
+{% endif %}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repetitions", type=int, default=1_000_000)
+    parser.add_argument("--seed", default="35700")
+    parser.add_argument("--generator", default="splitmix64", choices=["splitmix64", "native"])
+    parser.add_argument("--interval", default="unit", choices=list(INTERVALS))
+    args = parser.parse_args()
+
+    seed = time.time_ns() if args.seed == "clock" else int(args.seed)
+    n = args.repetitions
+    a, b = INTERVALS[args.interval]
+    v = T(a) + (T(b) - T(a)) * draws(args.generator, seed, n)
+    x, y, z = v[:, 0], v[:, 1], v[:, 2]
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        holds = int(np.count_nonzero(same({{ lhs }}, {{ rhs }})))
+
+    print(json.dumps({
+        "program": "mine_python", "property": "{{ property }}", "type": "{{ type }}",
+        "comparison": "{{ comparison }}", "repetitions": n, "seed": seed,
+        "generator": args.generator, "interval": args.interval,
+        "holds": holds, "percentage": 100.0 * holds / n,
+    }))
+
+
+if __name__ == "__main__":
+    main()

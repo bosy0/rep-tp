@@ -267,4 +267,4 @@ Le détail est dans `tp3.ipynb`. En bref :
 - TP3 : gcc vient des paquets Debian de l'image Python et n'est pas épinglé ; sa version est écrite dans chaque ligne du CSV.
 - TP3 : un seul type de runner par architecture, et que du Linux.
 - TP3 : le tirage uniforme de `sample.py` donne surtout du C (65 % des configurations valides), l'échantillon pairwise compense en partie.
-- TP3 : sur arm, `-ffast-math` met `x * (1 / x) == 1` à 100 % alors que x86 reste à 84,6 %, avec le même gcc. Sans doute une simplification de gcc, mais l'assembleur arm n'a pas été regardé.
+- TP3 : sur arm, `-ffast-math` met `x * (1 / x) == 1` à 100 % alors que x86 reste autour de 85 %, avec le même gcc. Sans doute une simplification de gcc, mais l'assembleur arm n'a pas été regardé.

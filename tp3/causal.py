@@ -48,6 +48,15 @@ def scale(seed):
         yield s, holds(d * s)
 
 
+def interval_float(seed):
+    # en float sur [-1e10, 1e10) : a + (b - a) * u en deux arrondis (x86) ou en un seul (fma sur arm).
+    # en double le produit est exact, donc on a le résultat fusionné en arrondissant une fois en float
+    u = ((splitmix64(seed, 3 * N) >> np.uint64(40)).astype(np.float32) * np.float32(2.0**-24)).reshape(N, 3)
+    a, w = np.float32(-1e10), np.float32(2e10)
+    yield "deux arrondis", holds(a + w * u)
+    yield "un arrondi (fma)", holds((np.float64(a) + np.float64(w) * u).astype(np.float32))
+
+
 def compiled(prop, flags):
     # même source c, seules les options de gcc changent
     def run(seed):
@@ -62,7 +71,7 @@ def main():
     parser.add_argument("-o", "--output", required=True)
     args = parser.parse_args()
 
-    experiments = {"bits": bits, "granularity": granularity, "scale": scale,
+    experiments = {"bits": bits, "granularity": granularity, "scale": scale, "interval_float": interval_float,
                    "contraction_distrib": compiled("distrib", ["nocontract", "O2"])}
     if platform.machine() == "x86_64":
         experiments["contraction_distrib"] = compiled("distrib", ["nocontract", "O2", "fma"])

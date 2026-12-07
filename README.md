@@ -239,6 +239,17 @@ Pour le notebook : `pip install jupyterlab pandas matplotlib scikit-learn`, puis
 2. `run` est une matrice de 4 tâches, `ubuntu-24.04` et `ubuntu-24.04-arm`, Python 3.12 et 3.14 : chaque tâche construit l'image avec sa version de Python, lance chaque configuration 5 fois, puis `causal.py` ;
 3. `commit` pousse les échantillons et `results/` dans le dépôt (commit de `github-actions[bot]`).
 
+Relancé sur le même commit, le workflow redonne les mêmes échantillons et exactement les mêmes nombres pour toutes les configurations à graine fixe. Seules les configurations à graine horloge changent, et chacune se rejoue avec la commande notée dans le CSV.
+
+### Ce qui change la réponse
+
+Le détail est dans `tp3.ipynb`. En bref :
+
+- Python 3.12 et 3.14 donnent exactement les mêmes nombres ;
+- à générateur et arguments égaux, les quatre programmes aussi ;
+- l'architecture compte pour le C et le Go : sur arm, gcc et Go fusionnent `a * b + c` en FMA par défaut, ce qui change la distributivité et le passage à l'intervalle `a + (b - a) * u`. Avec `-ffp-contract=off`, arm redonne les nombres de x86 ;
+- le 82,87 % du TP1 vient de la conversion des tirages en multiples de 2^-53, le 74,5 % du Go de DeepSeek de `rand.Float64`, qui garde tous les bits près de 0.
+
 ### Choix
 
 - Chaque ligne du CSV contient les facteurs, le numéro du lancement, la graine vraiment utilisée (y compris quand elle vient de l'horloge), la réponse, la commande pour relancer la variante, et l'environnement : architecture, système, versions de Python, numpy, gcc et Go, image du runner, commit.
@@ -256,3 +267,4 @@ Pour le notebook : `pip install jupyterlab pandas matplotlib scikit-learn`, puis
 - TP3 : gcc vient des paquets Debian de l'image Python et n'est pas épinglé ; sa version est écrite dans chaque ligne du CSV.
 - TP3 : un seul type de runner par architecture, et que du Linux.
 - TP3 : le tirage uniforme de `sample.py` donne surtout du C (65 % des configurations valides), l'échantillon pairwise compense en partie.
+- TP3 : sur arm, `-ffast-math` met `x * (1 / x) == 1` à 100 % alors que x86 reste à 84,6 %, avec le même gcc. Sans doute une simplification de gcc, mais l'assembleur arm n'a pas été regardé.

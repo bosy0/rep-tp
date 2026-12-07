@@ -63,8 +63,11 @@ jobs:
         run: docker build -f tp3/Dockerfile --build-arg PYTHON_IMAGE=${{ matrix.image }} -t rep-tp3 .
 
       # toutes les configurations des deux échantillons, sauf X87 et FMA sur arm
+      # results/ du dépôt contient déjà les csv des 4 environnements : sans le rm, l'artefact les
+      # emporte aussi, et à la fusion d'anciens fichiers écrasent les nouveaux
       - name: lancer les variantes
         run: |
+          rm -rf results
           dir=results/$(uname -m)-py${{ matrix.python }}
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work -e GITHUB_SHA -e ImageOS -e ImageVersion rep-tp3 \
             sh -c "python tp3/run.py configs/sample.csv configs/pairwise.csv --runs 5 -o $dir/results.csv && python tp3/causal.py -o $dir/causal.csv"
